@@ -48,7 +48,7 @@ func recoverPanics(log *zap.Logger) func(http.Handler) http.Handler {
 				// this attempts the write and lets the stdlib discard it with a
 				// "superfluous WriteHeader" log if it was too late.
 				p := ToProblem(errors.Internal("an unexpected error occurred"), nil)
-				RespondProblem(w, p)
+				respondProblem(w, r, p)
 			}()
 			next.ServeHTTP(w, r)
 		})

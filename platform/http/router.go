@@ -123,6 +123,11 @@ type RouterSpec struct {
 	// matches what the gin stack served, so migrating changes nothing a
 	// browser can observe.
 	CORS *CORSConfig
+
+	// ProblemWriter renders every error the router writes (handler errors,
+	// auth gates, no-route, wrong-method, recovered panics) in the service's
+	// own shape. Nil keeps the platform Problem shape.
+	ProblemWriter ProblemWriter
 }
 
 // chiPathValue reads a chi route parameter — the platform's single point of chi
@@ -149,6 +154,12 @@ func NewRouter(spec RouterSpec, sets ...RouteSet) http.Handler {
 		spec.Logger = zap.NewNop()
 	}
 	r := chi.NewRouter()
+
+	// A service's own error shape, when it has one. Ahead of recovery only so
+	// the recovered-panic 500 renders through it too; it cannot panic.
+	if spec.ProblemWriter != nil {
+		r.Use(withProblemWriter(spec.ProblemWriter))
+	}
 
 	// Recovery FIRST, so it wraps every other middleware and every handler. A
 	// panic in a later middleware is just as fatal as one in a handler.
@@ -180,7 +191,7 @@ func NewRouter(spec RouterSpec, sets ...RouteSet) http.Handler {
 	// Service middleware last, so it sees a request that already carries a
 	// request id and a trace context.
 	for _, mw := range spec.Middleware {
-		r.Use(mw)
+		r.Use(spec.renders(mw))
 	}
 
 	// Publish the service's error mappers so every handler adapter under this
@@ -285,7 +296,7 @@ func NewRouter(spec RouterSpec, sets ...RouteSet) http.Handler {
 		}
 		br.Group(func(pr chi.Router) {
 			if spec.Auth.Authenticate != nil {
-				pr.Use(spec.Auth.Authenticate)
+				pr.Use(spec.renders(spec.Auth.Authenticate))
 			}
 			// After authentication, so the request line can name the caller.
 			pr.Use(recordSubject)
@@ -423,7 +434,7 @@ func noRouteHandler(log *zap.Logger) http.HandlerFunc {
 				zap.String("path", r.URL.Path),
 				zap.String("request_id", RequestIDFrom(r.Context())))
 		}
-		writeProblem(w, ToProblem(errors.NotFound(
+		respondProblem(w, markNoRoute(r), ToProblem(errors.NotFound(
 			"no endpoint is registered for "+r.Method+" "+r.URL.Path), nil))
 	}
 }
@@ -442,13 +453,6 @@ func methodNotAllowedHandler(log *zap.Logger) http.HandlerFunc {
 		p := ToProblem(errors.Validation(
 			r.Method+" is not allowed on "+r.URL.Path), nil)
 		p.Status = http.StatusMethodNotAllowed
-		writeProblem(w, p)
+		respondProblem(w, markNoRoute(r), p)
 	}
-}
-
-// writeProblem renders a Problem in the platform error shape.
-func writeProblem(w http.ResponseWriter, p Problem) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(p.Status)
-	_ = writeJSON(w, p)
 }
