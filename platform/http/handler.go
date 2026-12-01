@@ -308,9 +308,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error, o *options) {
 		logFailure(r, p.Status, err, o.log)
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(p.Status)
-	_ = json.NewEncoder(w).Encode(p)
+	respondProblem(w, r, p)
 }
 
 func itoa(n int64) string {
