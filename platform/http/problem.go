@@ -23,6 +23,7 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
+	"strings"
 
 	"github.com/datakaveri/dx-common-go/platform/errors"
 	"github.com/datakaveri/dx-common-go/platform/paging"
@@ -146,11 +147,28 @@ func IsClientGone(err error) bool {
 // and urn:dx:rs: namespaces from platform/errors).
 type URNSpace string
 
-// Success is the URN for a 200 response: urn:dx:<space>:success.
-func (s URNSpace) Success() string { return "urn:dx:" + string(s) + ":success" }
+// Success is the URN for a 200 response: urn:dx:<space>:success, or
+// <prefix>success for a Java urnPrefix space (see javaPrefix).
+func (s URNSpace) Success() string {
+	if s.javaPrefix() {
+		return string(s) + "success"
+	}
+	return "urn:dx:" + string(s) + ":success"
+}
 
-// Created is the URN for a 201 response: urn:dx:<space>:created.
-func (s URNSpace) Created() string { return "urn:dx:" + string(s) + ":created" }
+// Created is the URN for a 201 response: urn:dx:<space>:created, or
+// <prefix>success for a Java urnPrefix space (Java's CREATED path is
+// "success").
+func (s URNSpace) Created() string {
+	if s.javaPrefix() {
+		return string(s) + "success"
+	}
+	return "urn:dx:" + string(s) + ":created"
+}
+
+// javaPrefix reports a space ending in ':' — a Java service's whole urnPrefix
+// (e.g. "dx:dataplane:"), used by Go ports that must answer Java's exact types.
+func (s URNSpace) javaPrefix() bool { return strings.HasSuffix(string(s), ":") }
 
 // envelope is the success wire shape. It mirrors what ServiceWriter emits
 // today, byte for byte — `result` singular, `paginationInfo` nested — because
