@@ -66,7 +66,7 @@ func ValidationMiddleware(loader *Loader, cfg Config) func(http.Handler) http.Ha
 
 			if cfg.ValidateRequests {
 				if err := openapi3filter.ValidateRequest(r.Context(), input); err != nil {
-					dxerrors.WriteError(w, dxerrors.NewValidation("request validation failed"))
+					dxerrors.WriteError(w, dxerrors.NewValidation(validationDetail(cfg, err)))
 					return
 				}
 			}
@@ -166,4 +166,16 @@ func (c *responseCapture) Flush() {
 func (c *responseCapture) emit() {
 	c.w.WriteHeader(c.status)
 	_, _ = c.w.Write(c.buf.Bytes())
+}
+
+// validationDetail is the client-facing message for a failed request
+// validation: the service's own wording when configured, else generic (the
+// validator's raw text can echo spec internals).
+func validationDetail(cfg Config, err error) string {
+	if cfg.ValidationDetail != nil {
+		if d := cfg.ValidationDetail(err); d != "" {
+			return d
+		}
+	}
+	return "request validation failed"
 }
