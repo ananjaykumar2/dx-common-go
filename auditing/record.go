@@ -50,6 +50,9 @@ const (
 	// published these as literals the enum rejected, so every record was lost.
 	OriginCommunity   = "COMMUNITY"
 	OriginMarketplace = "MARKETPLACE"
+	// Added by dx-audit-go migration 0004 for dx-consent-go, which forwards
+	// admin actions and consent evidence events.
+	OriginConsent = "CONSENT"
 )
 
 // ActorType values: who actually performed the action (Java auditing/v2
