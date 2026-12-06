@@ -46,6 +46,44 @@ type PersonalData struct {
 	// about children needs verifiable guardian consent, which the consent
 	// manager does not yet support, so such items are refused for now.
 	Category string `json:"category,omitempty"`
+	// PrincipalKeyType says what the key field holds: ID (default), or the
+	// person's MOBILE or EMAIL. With a contact as the key, people can be
+	// asked without a separate contact on the provider's roster.
+	PrincipalKeyType string `json:"principalKeyType,omitempty"`
+}
+
+// Principal key types.
+const (
+	KeyTypeID     = "ID"
+	KeyTypeMobile = "MOBILE"
+	KeyTypeEmail  = "EMAIL"
+)
+
+// KeyType is the principal key type, ID when unset.
+func (p PersonalData) KeyType() string {
+	if p.PrincipalKeyType == "" {
+		return KeyTypeID
+	}
+	return p.PrincipalKeyType
+}
+
+var (
+	mobileKey = regexp.MustCompile(`^\+?[0-9][0-9 ()-]{6,18}[0-9]$`)
+	emailKey  = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+)
+
+// ContactForKey is the contact a key names when the key is the person's
+// mobile or email: kind MOBILE or EMAIL and the key as the value. ok is
+// false for an ID key. The consent manager normalises the value; the key
+// itself is kept as it is, because the row filter must match the data.
+func ContactForKey(pd PersonalData, key string) (kind, value string, ok bool) {
+	switch pd.KeyType() {
+	case KeyTypeMobile:
+		return KeyTypeMobile, key, mobileKey.MatchString(key)
+	case KeyTypeEmail:
+		return KeyTypeEmail, key, emailKey.MatchString(key)
+	}
+	return "", "", false
 }
 
 // Field is one personal field.
@@ -78,6 +116,11 @@ func (p PersonalData) Validate() error {
 			errs = append(errs, fmt.Errorf("personalData.fields[%d].key %q is repeated", i, f.Key))
 		}
 		seen[f.Key] = true
+	}
+	switch p.KeyType() {
+	case KeyTypeID, KeyTypeMobile, KeyTypeEmail:
+	default:
+		errs = append(errs, errors.New("personalData.principalKeyType must be ID, MOBILE or EMAIL"))
 	}
 	switch p.Category {
 	case "", "adult":
@@ -120,7 +163,15 @@ type Consent struct {
 	DurationDays int `json:"durationDays"`
 	// Usage is ONCE or ONGOING.
 	Usage string `json:"usage"`
+	// Principals, when set, names the people the request covers: their
+	// roster keys (the principalKey values). Only they are asked, and only
+	// their records can be released under the grant. Absent: everyone on
+	// the provider's roster.
+	Principals []string `json:"principals,omitempty"`
 }
+
+// MaxPrincipals bounds a named request.
+const MaxPrincipals = 1000
 
 // Purpose is the plain-language purpose people read in the notice.
 type Purpose struct {
@@ -164,6 +215,25 @@ func (c Consent) Validate(pd PersonalData, accessExpiry time.Time, now time.Time
 	}
 	if c.Usage != "ONCE" && c.Usage != "ONGOING" {
 		errs = append(errs, errors.New("consent.usage must be ONCE or ONGOING"))
+	}
+	if c.Principals != nil {
+		if len(c.Principals) == 0 || len(c.Principals) > MaxPrincipals {
+			errs = append(errs, fmt.Errorf("consent.principals must name between 1 and %d people, or be left out for the whole dataset", MaxPrincipals))
+		}
+		seen := map[string]bool{}
+		for i, k := range c.Principals {
+			switch {
+			case k == "" || len(k) > 200 || strings.TrimSpace(k) != k:
+				errs = append(errs, fmt.Errorf("consent.principals[%d] must be a key of at most 200 characters", i))
+			case seen[k]:
+				errs = append(errs, fmt.Errorf("consent.principals[%d] %q is repeated", i, k))
+			case pd.KeyType() != KeyTypeID:
+				if _, _, ok := ContactForKey(pd, k); !ok {
+					errs = append(errs, fmt.Errorf("consent.principals[%d] is not a valid %s", i, strings.ToLower(pd.KeyType())))
+				}
+			}
+			seen[k] = true
+		}
 	}
 	return errors.Join(errs...)
 }

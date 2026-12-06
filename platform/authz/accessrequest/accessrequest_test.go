@@ -93,3 +93,40 @@ func TestLawfulBasis(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedPrincipals(t *testing.T) {
+	pd := PersonalData{PrincipalKey: "farmerId", Fields: []Field{{Key: "name", Label: "Name"}}}
+	c := Consent{Purpose: Purpose{Code: "subsidy", Title: "S", Description: "D"}, Fields: []string{"name"},
+		DurationDays: 30, Usage: "ONGOING"}
+	now := time.Now()
+	c.Principals = []string{"F-1", "F-2"}
+	if err := c.Validate(pd, time.Time{}, now); err != nil {
+		t.Fatalf("named principals: %v", err)
+	}
+	for _, bad := range [][]string{{}, {"F-1", "F-1"}, {" F-1"}, {""}} {
+		c.Principals = bad
+		if c.Validate(pd, time.Time{}, now) == nil {
+			t.Errorf("principals %q accepted", bad)
+		}
+	}
+	// A mobile as the key: each named person must be a mobile number.
+	pd.PrincipalKeyType = KeyTypeMobile
+	c.Principals = []string{"9876543210", "+91 98765 43211"}
+	if err := c.Validate(pd, time.Time{}, now); err != nil {
+		t.Fatalf("mobile keys: %v", err)
+	}
+	c.Principals = []string{"F-1"}
+	if c.Validate(pd, time.Time{}, now) == nil {
+		t.Error("an ID was accepted as a mobile key")
+	}
+	if kind, v, ok := ContactForKey(pd, "9876543210"); !ok || kind != KeyTypeMobile || v != "9876543210" {
+		t.Errorf("contact for key = %s %s %v", kind, v, ok)
+	}
+	if _, _, ok := ContactForKey(PersonalData{}, "F-1"); ok {
+		t.Error("an ID key named a contact")
+	}
+	pd.PrincipalKeyType = "AADHAAR"
+	if pd.Validate() == nil {
+		t.Error("an unknown key type was accepted")
+	}
+}
