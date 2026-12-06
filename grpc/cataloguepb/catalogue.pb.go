@@ -355,6 +355,11 @@ type Item struct {
 	OrganizationId   string `protobuf:"bytes,6,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
 	OrganizationName string `protobuf:"bytes,7,opt,name=organization_name,json=organizationName,proto3" json:"organization_name,omitempty"`
 	AccessPolicy     string `protobuf:"bytes,8,opt,name=access_policy,json=accessPolicy,proto3" json:"access_policy,omitempty"`
+	// personal_data_json is the item's personalData declaration, JSON-encoded,
+	// when access_policy is PII: which record field identifies the data
+	// principal and which fields are personal
+	// (platform/authz/accessrequest.PersonalData). Empty otherwise.
+	PersonalDataJson string `protobuf:"bytes,9,opt,name=personal_data_json,json=personalDataJson,proto3" json:"personal_data_json,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -445,6 +450,13 @@ func (x *Item) GetAccessPolicy() string {
 	return ""
 }
 
+func (x *Item) GetPersonalDataJson() string {
+	if x != nil {
+		return x.PersonalDataJson
+	}
+	return ""
+}
+
 var File_dx_catalogue_v1_catalogue_proto protoreflect.FileDescriptor
 
 const file_dx_catalogue_v1_catalogue_proto_rawDesc = "" +
@@ -465,7 +477,7 @@ const file_dx_catalogue_v1_catalogue_proto_rawDesc = "" +
 	"\fis_delegator\x18\x02 \x01(\bR\visDelegator\x12\x10\n" +
 	"\x03did\x18\x03 \x01(\tR\x03did\"8\n" +
 	"\x19GetItemWithAccessResponse\x12\x1b\n" +
-	"\titem_json\x18\x01 \x01(\fR\bitemJson\"\xff\x01\n" +
+	"\titem_json\x18\x01 \x01(\fR\bitemJson\"\xad\x02\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
@@ -474,7 +486,8 @@ const file_dx_catalogue_v1_catalogue_proto_rawDesc = "" +
 	"\rowner_user_id\x18\x05 \x01(\tR\vownerUserId\x12'\n" +
 	"\x0forganization_id\x18\x06 \x01(\tR\x0eorganizationId\x12+\n" +
 	"\x11organization_name\x18\a \x01(\tR\x10organizationName\x12#\n" +
-	"\raccess_policy\x18\b \x01(\tR\faccessPolicy2\xb8\x02\n" +
+	"\raccess_policy\x18\b \x01(\tR\faccessPolicy\x12,\n" +
+	"\x12personal_data_json\x18\t \x01(\tR\x10personalDataJson2\xb8\x02\n" +
 	"\x10CatalogueService\x12L\n" +
 	"\aGetItem\x12\x1f.dx.catalogue.v1.GetItemRequest\x1a .dx.catalogue.v1.GetItemResponse\x12j\n" +
 	"\x11GetItemAccessInfo\x12).dx.catalogue.v1.GetItemAccessInfoRequest\x1a*.dx.catalogue.v1.GetItemAccessInfoResponse\x12j\n" +
