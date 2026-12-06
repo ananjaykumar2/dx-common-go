@@ -64,7 +64,8 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (DB, error) {
 	// parameterized statement but NOT argument values (privacy — S13.2), and is
 	// a no-op until observability.Init runs. Service tracers and the slow-query
 	// logger append after it.
-	tracers := append([]pgx.QueryTracer{otelpgx.NewTracer()}, o.tracers...)
+	// db.operation.name is the sqlc query name when there is one (operationName).
+	tracers := append([]pgx.QueryTracer{otelpgx.NewTracer(otelpgx.WithSpanNameCtxFunc(operationName))}, o.tracers...)
 	if cfg.SlowQueryThreshold > 0 {
 		tracers = append(tracers, &slowQueryTracer{
 			threshold: cfg.SlowQueryThreshold,

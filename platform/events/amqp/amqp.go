@@ -206,6 +206,28 @@ func (b *Bus) Subscribe(topic, group string, h events.Handler) error {
 	return nil
 }
 
+// Check implements the platform's health.Checker: the bus is ready when every
+// subscription is consuming. A bus with no subscriptions (publish only) is
+// ready. Register it as a readiness probe when the service's routes depend on
+// its consumers:
+//
+//	app.Probe("events", bus)
+func (b *Bus) Check(ctx context.Context) error {
+	b.mu.Lock()
+	runners := append([]*dxmq.ConsumerRunner(nil), b.runners...)
+	closed := b.closed
+	b.mu.Unlock()
+	if closed {
+		return fmt.Errorf("amqp: bus is closed")
+	}
+	for _, r := range runners {
+		if err := r.Check(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // queueName is the durable queue for a subscription.
 //
 // One definition, because DLQName derives from it: an operator tool that

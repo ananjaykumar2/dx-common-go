@@ -126,3 +126,20 @@ func TestDispatchPassesEventThrough(t *testing.T) {
 		t.Errorf("handler saw %+v, want id/type/version from %+v", got, want)
 	}
 }
+
+// A bus is ready only while every subscription consumes; a publish-only bus
+// is ready; a closed one is not.
+func TestBusCheck(t *testing.T) {
+	b := &Bus{}
+	if err := b.Check(context.Background()); err != nil {
+		t.Errorf("a publish-only bus is not ready: %v", err)
+	}
+	b.runners = append(b.runners, dxmq.NewConsumerRunner(dxmq.ConsumerConfig{Queue: "g.t"}))
+	if err := b.Check(context.Background()); err == nil {
+		t.Error("a bus whose consumer is not connected reported ready")
+	}
+	b.runners, b.closed = nil, true
+	if err := b.Check(context.Background()); err == nil {
+		t.Error("a closed bus reported ready")
+	}
+}

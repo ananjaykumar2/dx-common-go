@@ -6,9 +6,14 @@ import (
 	"path/filepath"
 )
 
-// canonicalSqlcYAML mirrors the layout adopted fleet-wide (see dx-acl-go's
-// sqlc.yaml): pgx/v5, no JSON tags/interface (services map generated rows to
-// domain types themselves), uuid/timestamptz overrides for pgx-native types.
+// canonicalSqlcYAML is the fleet's Lane B layout: pgx/v5, no JSON tags or
+// interface (services map generated rows to their own types), uuid and
+// timestamptz overrides. Wire the generated package to the platform with
+// sqlcgen.New(pgx.SQLC(db)) from platform/database/sql/pgx, which joins the
+// ambient transaction; never hand it the raw pool. Pointing schema at the
+// service's migrations directory (sqlc skips *.down.sql) instead of the
+// snapshot below keeps queries checked against the real tables; see
+// dx-consent-go/sqlc.yaml.
 const canonicalSqlcYAML = `version: "2"
 sql:
   - engine: "postgresql"
